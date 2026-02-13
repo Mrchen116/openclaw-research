@@ -16,6 +16,19 @@
 - **用途建议**：
   - 想快速扩展候选链接：`web_search`
   - 想要“带引用的合成答案”（且已配置 Perplexity/OpenRouter）：选 perplexity provider
+- **入参（schema）**：
+  - `query: string`（必填）：搜索关键词
+  - `count?: number`：返回结果数量（1-10，默认 `5`）
+  - `country?: string`：国家码（默认 `"US"`，也可 `"ALL"` 等）
+  - `search_lang?: string`：搜索语言（ISO 语言码）
+  - `ui_lang?: string`：UI 语言（ISO 语言码）
+  - `freshness?: string`：时间过滤（Brave 专用）
+    - `pd`（24h）/`pw`（7d）/`pm`（30d）/`py`（1y）
+    - 或日期范围：`YYYY-MM-DDtoYYYY-MM-DD`
+- **出参**（按 provider 分支）：
+  - **Brave**：对象 `{ query, provider:"brave", count, tookMs, results[], cached? }`
+    - `results[]`: `{ title, url, description, published?, siteName? }`
+  - **Perplexity**：对象 `{ query, provider:"perplexity", model, tookMs, content, citations[], cached? }`
 
 ## `web_fetch`
 
@@ -30,6 +43,19 @@
 - **适用场景**：
   - 文档/博客/README 快速提取：`web_fetch`
   - JS-heavy/需要登录/需要点击：优先用 `browser`
+- **入参（schema）**：
+  - `url: string`（必填）：HTTP/HTTPS URL
+  - `extractMode?: "markdown" | "text"`：提取模式（默认 `"markdown"`）
+  - `maxChars?: number`：最大返回字符数（默认 `50000`，且受 `tools.web.fetch.maxCharsCap` 上限约束）
+- **出参**：对象（文本已被外部内容包装，并可能截断）
+  - `url` / `finalUrl` / `status` / `contentType`
+  - `title?`
+  - `extractMode` / `extractor`（`readability`/`firecrawl`/`json`/`raw`）
+  - `truncated` / `length` / `rawLength` / `wrappedLength`
+  - `fetchedAt` / `tookMs`
+  - `text`（提取后的正文）
+  - `warning?`（例如 Firecrawl 提示）
+  - `cached?`
 
 ## `browser`
 
@@ -50,6 +76,47 @@
   - **sandbox/host**：
     - 有 sandbox bridge 时默认 target=sandbox，否则默认 host
     - sandbox policy 可以禁用 host browser control
+
+- **入参（schema）**：
+  - **通用字段**（所有 action 可用）：
+    - `action: string`（必填）：操作类型（见下方常用 action）
+    - `target?: "sandbox" | "host" | "node"`：浏览器位置（默认按 runtime 决定）
+    - `node?: string`：当 `target="node"` 指定 node（id/name）
+    - `profile?: "chrome" | "openclaw"`：浏览器 profile
+    - `targetId?: string`：tab id（尽量复用）
+  - **常用 action（以及额外字段）**：
+    - `tabs`：列 tabs
+    - `open`：需要 `targetUrl: string`（必填）
+    - `navigate`：需要 `targetUrl: string`（必填），可带 `targetId`
+    - `snapshot`（最常用）：
+      - `snapshotFormat?: "ai" | "aria"`（默认 `"ai"`）
+      - `refs?: "role" | "aria"`（默认 `"role"`；`aria` 更稳）
+      - `maxChars?: number`（AI 格式，默认 `50000`）
+      - `interactive?`, `compact?`, `depth?`, `selector?`, `frame?`, `limit?`
+      - `labels?: boolean`：是否生成带标签截图（AI 格式）
+    - `screenshot`：
+      - `fullPage?: boolean`
+      - `ref?: string` 或 `element?: string`
+      - `type?: "png" | "jpeg"`（默认 `"png"`）
+    - `pdf`：保存 PDF（返回 path）
+    - `dialog`：`accept?: boolean`（默认 `true`），`promptText?: string`
+    - `upload`：`paths: string[]`（必填）+ `ref/inputRef/element` 三选一定位输入框
+    - `act`（最常用）：`request: object`（必填）
+      - `request.kind`：`click/type/press/hover/drag/select/fill/resize/wait/evaluate/close`
+      - 典型字段：
+        - click/type/hover：`ref: string`（必填）；type 还需 `text: string`
+        - press：`key: string`
+        - drag：`startRef/endRef: string`
+        - wait：`timeMs?`/`selector?`/`url?`/`loadState?`/`timeoutMs?`
+        - evaluate：`fn: string`（必填），`ref?`
+- **出参（按 action）**：
+  - `tabs`：`{ tabs: Array<{ targetId, title, url }> }`
+  - `open`/`navigate`：`{ ok: true, targetId, url }`
+  - `snapshot`：
+    - AI：`{ ok:true, format:"ai", targetId, url, snapshot: string, refs?, stats?, truncated?, labels?, imagePath? }`
+    - ARIA：`{ ok:true, format:"aria", targetId, url, nodes: Array<{ ref, role, name, value?, description?, depth, ... }> }`
+  - `screenshot`/`pdf`：`{ ok:true, path, targetId, url }`
+  - `act`：`{ ok:true, targetId, url, result }`
 
 ## 参考文档（工具目录）
 
